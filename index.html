@@ -1,0 +1,80 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Montana Studio 3D</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font:14px system-ui,sans-serif;background:#14100d;color:#f3ece4}
+header{display:flex;gap:12px;align-items:center;padding:12px 18px;border-bottom:1px solid #3a2f27}header b{letter-spacing:3px;color:#e8a34a}header span{font-size:12px;color:#a99a8b;margin-left:auto}
+main{display:grid;grid-template-columns:290px 1fr 290px;height:calc(100vh - 49px)}
+aside{padding:14px;overflow:auto;background:#1b1612}#stage{position:relative;min-height:420px}canvas{width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+input[type=text]{width:100%;padding:9px;border-radius:8px;border:1px solid #3a2f27;background:#110d0a;color:inherit}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}button{font:inherit;color:inherit;cursor:pointer}
+.chip,.opt{padding:6px 11px;border-radius:99px;border:1px solid #4a3b30;background:transparent}.on{background:#e8a34a;color:#1b1612;border-color:#e8a34a}
+.card{display:block;width:100%;text-align:left;padding:11px;margin-bottom:8px;border-radius:10px;border:1px solid #3a2f27;background:#221b15}.card.on{outline:2px solid #e8a34a;background:#2c2218;color:inherit}.card small{display:block;color:#a99a8b}
+h3{margin:16px 0 8px;font-size:11px;letter-spacing:2px;color:#a99a8b;text-transform:uppercase}.sw{display:flex;flex-wrap:wrap;gap:8px}
+.dot{width:34px;height:34px;border-radius:50%;border:2px solid #4a3b30}.dot.on{border-color:#e8a34a;box-shadow:0 0 0 3px #e8a34a55}
+.go{width:100%;padding:12px;margin-top:14px;border:0;border-radius:10px;background:#e8a34a;color:#1b1612;font-weight:700}.go.alt{background:#2c2218;color:#f3ece4;border:1px solid #4a3b30;margin-top:8px}
+#sp{position:absolute;left:10%;right:10%;bottom:16px;width:80%;display:none}#hint{position:absolute;left:14px;bottom:14px;font-size:12px;color:#a99a8b;pointer-events:none}#tag{position:absolute;top:12px;left:14px;background:#000a;padding:6px 10px;border-radius:8px}
+.note{font-size:11px;color:#a99a8b;margin-top:14px;line-height:1.5}
+@media(max-width:900px){main{grid-template-columns:1fr;height:auto}#stage{height:60vh}}
+</style></head><body>
+<header><b>MONTANA</b><strong>Studio 3D</strong><span>Protótipo · dados demonstrativos</span></header>
+<main><aside><input id="q" type="text" placeholder="Buscar produto..."><div class="chips" id="chips"></div><div id="list"></div></aside>
+<section id="stage"><canvas id="c"></canvas><div id="tag"></div><input id="sp" type="range" min="0" max="100" value="50"><div id="hint">Arraste para girar · role para zoom</div></section>
+<aside id="ctl"></aside></main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const $=s=>document.querySelector(s);
+const P=[
+{n:'Verniz Premium',cat:'Vernizes',t:'v',c:[['Incolor','#ffffff'],['Imbuia','#b0702f'],['Mogno','#8a4325'],['Nogueira','#6b4a30']],a:[0,1,2]},
+{n:'Stain Tingidor',cat:'Stains',t:'v',c:[['Castanho','#7a4a28'],['Ébano','#3a2a20'],['Cinza','#8d8d88'],['Teca','#b88a4a']],a:[0,1]},
+{n:'Esmalte Sintético',cat:'Esmaltes',t:'t',c:[['Branco','#f1f1ec'],['Preto','#1b1b1b'],['Verde','#2f6b4a'],['Azul','#2b4f7e'],['Vermelho','#a3262a']],a:[0,1,2]},
+{n:'Selador Madeira',cat:'Seladores',t:'v',c:[['Incolor','#ffffff']],a:[0]}];
+const A=[['Fosco',.85,0],['Acetinado',.5,.25],['Brilhante',.12,1]];
+const W={Pinus:['#dcb680','#b08850'],'Ipê':['#8a6038','#4a2f1a'],'Freijó':['#cfae74','#9a7640'],Cedro:['#c0743f','#8a4524']};
+const S={peca:'mesa',w:'Pinus',p:0,c:0,a:1,cmp:0,sp:50,cat:'Todos',q:''};
+try{new URLSearchParams(location.hash.slice(1)).forEach((v,k)=>{if(k in S)S[k]=isNaN(v)||k=='w'||k=='peca'||k=='cat'||k=='q'?v:+v})}catch(e){}
+const cv=$('#c'),R=new THREE.WebGLRenderer({canvas:cv,antialias:true});R.setPixelRatio(Math.min(devicePixelRatio,2));R.shadowMap.enabled=true;R.toneMapping=THREE.ACESFilmicToneMapping;R.outputEncoding=THREE.sRGBEncoding;
+const sc=new THREE.Scene();sc.background=new THREE.Color('#14100d');const cam=new THREE.PerspectiveCamera(40,1,.1,50);
+const ec=document.createElement('canvas');ec.width=512;ec.height=256;const eg=ec.getContext('2d');const gr=eg.createLinearGradient(0,0,0,256);gr.addColorStop(0,'#cdd6e0');gr.addColorStop(.5,'#6b625a');gr.addColorStop(1,'#2a2420');eg.fillStyle=gr;eg.fillRect(0,0,512,256);eg.fillStyle='#fff';eg.fillRect(60,50,110,50);eg.fillRect(300,40,150,40);
+const et=new THREE.CanvasTexture(ec);et.mapping=THREE.EquirectangularReflectionMapping;et.encoding=THREE.sRGBEncoding;sc.environment=new THREE.PMREMGenerator(R).fromEquirectangular(et).texture;
+const dl=new THREE.DirectionalLight(0xfff2e0,1.3);dl.position.set(3,5,3);dl.castShadow=true;dl.shadow.mapSize.set(2048,2048);Object.assign(dl.shadow.camera,{left:-4,right:4,top:4,bottom:-4});sc.add(dl,new THREE.HemisphereLight(0xffffff,0x332211,.5));
+const fl=new THREE.Mesh(new THREE.CircleGeometry(6,64),new THREE.MeshStandardMaterial({color:'#2a2420',roughness:.9}));fl.rotation.x=-Math.PI/2;fl.receiveShadow=true;sc.add(fl);
+function woodTex(b,d){const c=document.createElement('canvas');c.width=c.height=512;const g=c.getContext('2d');g.fillStyle=b;g.fillRect(0,0,512,512);for(let i=0;i<220;i++){const y=Math.random()*512;g.strokeStyle=d;g.globalAlpha=.08+Math.random()*.18;g.lineWidth=.5+Math.random()*2.2;g.beginPath();g.moveTo(0,y);for(let x=0;x<=512;x+=32)g.lineTo(x,y+Math.sin(x*.02+i)*3+(Math.random()-.5)*1.5);g.stroke()}const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.encoding=THREE.sRGBEncoding;t.anisotropy=8;return t}
+const TX={},tex=w=>TX[w]||(TX[w]=woodTex(...W[w]));
+const fin=new THREE.MeshPhysicalMaterial(),raw=new THREE.MeshStandardMaterial({roughness:.92}),metal=new THREE.MeshStandardMaterial({color:'#c9a24a',metalness:1,roughness:.3});
+const grp=new THREE.Group();sc.add(grp);let wood=[];
+function add(g,x,y,z,m){const o=new THREE.Mesh(g,m||fin);o.position.set(x,y,z);o.castShadow=o.receiveShadow=true;if(!m)wood.push(o);grp.add(o)}
+const B=(x,y,z)=>new THREE.BoxGeometry(x,y,z);
+function build(){grp.clear();wood=[];if(S.peca=='mesa'){add(B(2.4,.1,1.2),0,.8,0);[[-1.1,-.5],[1.1,-.5],[-1.1,.5],[1.1,.5]].forEach(p=>add(B(.12,.75,.12),p[0],.375,p[1]))}
+else{add(B(1,2.2,.08),0,1.1,0);[[-.22,1.6],[.22,1.6],[-.22,.6],[.22,.6]].forEach(p=>{add(B(.36,.8,.03),p[0],p[1],.05);add(B(.36,.8,.03),p[0],p[1],-.05)});add(new THREE.SphereGeometry(.05,24,16),.38,1.05,.09,metal)}}
+let k=1,t0=0,auto=1,th=.7,ph=1.15,rad=5.2;
+function play(){k=0;t0=performance.now()}
+function upd(){const p=P[S.p],a=A[S.a],tc=new THREE.Color(p.c[S.c][1]);fin.color.set('#fff').lerp(tc,k);fin.roughness=.92+(a[1]-.92)*k;fin.clearcoat=a[2]*k;fin.clearcoatRoughness=.08;const m=(p.t=='t'&&k>.5)?null:tex(S.w);if(fin.map!==m){fin.map=m;fin.needsUpdate=true}if(raw.map!==tex(S.w)){raw.map=tex(S.w);raw.needsUpdate=true}$('#tag').textContent=`${S.peca[0].toUpperCase()+S.peca.slice(1)} · ${S.w} · ${p.n} ${p.c[S.c][0]} · ${A[S.a][0]}`}
+function save(){location.hash=new URLSearchParams(Object.fromEntries(Object.entries(S).filter(([k])=>k!='sp'))).toString()}
+function ctl(){const p=P[S.p];if(!p.a.includes(S.a))S.a=p.a[0];if(S.c>=p.c.length)S.c=0;
+const o=(arr,cur,fn)=>arr.map(([l,v])=>`<button class="opt ${cur==v?'on':''}" data-f="${fn}" data-v="${v}">${l}</button>`).join(' ');
+$('#ctl').innerHTML=`<h3>Peça</h3>${o([['Mesa','mesa'],['Porta','porta']],S.peca,'peca')}<h3>Madeira</h3>${o(Object.keys(W).map(w=>[w,w]),S.w,'w')}
+<h3>Cor</h3><div class="sw">${p.c.map((c,i)=>`<button title="${c[0]}" class="dot ${S.c==i?'on':''}" data-f="c" data-v="${i}" style="background:${c[1]}"></button>`).join('')}</div>
+<h3>Acabamento</h3>${o(p.a.map(i=>[A[i][0],i]),S.a,'a')}
+<button class="go" id="ap">▶ Aplicar produto (animação)</button><button class="go alt" id="cm">${S.cmp?'Ocultar':'Comparar'} antes / depois</button><button class="go alt" id="sh">Copiar link desta configuração</button>
+<p class="note">Simulação ilustrativa. A tonalidade real varia conforme madeira, preparação da superfície, iluminação e tela. Produtos, cores e acabamentos aqui são <b>dados demonstrativos</b> a serem substituídos pelo catálogo oficial.</p>`;
+$('#sp').style.display=S.cmp?'block':'none'}
+function cat(){const cs=['Todos',...new Set(P.map(p=>p.cat))];$('#chips').innerHTML=cs.map(c=>`<button class="chip ${S.cat==c?'on':''}" data-cat="${c}">${c}</button>`).join('');
+$('#list').innerHTML=P.map((p,i)=>[p,i]).filter(([p])=>(S.cat=='Todos'||p.cat==S.cat)&&p.n.toLowerCase().includes(S.q.toLowerCase())).map(([p,i])=>`<button class="card ${S.p==i?'on':''}" data-p="${i}"><b>${p.n}</b><small>${p.cat} · ${p.c.length} cores · ${p.a.map(x=>A[x][0]).join('/')}</small></button>`).join('')||'<p class="note">Nenhum produto encontrado.</p>'}
+function all(){ctl();cat();upd();save()}
+document.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;const d=t.dataset;
+if(d.f){S[d.f]=isNaN(d.v)||d.f=='w'||d.f=='peca'?d.v:+d.v;if(d.f=='peca')build();all();if(d.f!='peca')play()}
+else if(d.cat){S.cat=d.cat;cat()}else if(d.p){S.p=+d.p;S.c=0;all();play()}
+else if(t.id=='ap')play();else if(t.id=='cm'){S.cmp=S.cmp?0:1;ctl()}
+else if(t.id=='sh'){navigator.clipboard&&navigator.clipboard.writeText(location.href);t.textContent='Link copiado ✓'}});
+$('#q').oninput=e=>{S.q=e.target.value;cat()};$('#sp').oninput=e=>S.sp=+e.target.value;
+let dr=0,lx=0,ly=0;cv.onpointerdown=e=>{dr=1;auto=0;lx=e.clientX;ly=e.clientY;cv.setPointerCapture(e.pointerId)};cv.onpointerup=()=>dr=0;
+cv.onpointermove=e=>{if(!dr)return;th-=(e.clientX-lx)*.008;ph=Math.min(1.5,Math.max(.3,ph-(e.clientY-ly)*.006));lx=e.clientX;ly=e.clientY};
+cv.onwheel=e=>{e.preventDefault();rad=Math.min(9,Math.max(2.5,rad+e.deltaY*.004))};
+function size(){const s=$('#stage');R.setSize(s.clientWidth,s.clientHeight,false);cam.aspect=s.clientWidth/s.clientHeight;cam.updateProjectionMatrix()}
+new ResizeObserver(size).observe($('#stage'));
+function frame(now){requestAnimationFrame(frame);if(k<1){k=Math.min(1,(now-t0)/1800);k=1-Math.pow(1-k,3);upd()}
+if(auto)th+=.004;cam.position.set(Math.sin(th)*Math.sin(ph)*rad,Math.cos(ph)*rad+.6,Math.cos(th)*Math.sin(ph)*rad);cam.lookAt(0,S.peca=='porta'?1.1:.5,0);
+const w=$('#stage').clientWidth,h=$('#stage').clientHeight;
+if(S.cmp){const x=w*S.sp/100;R.setScissorTest(true);R.setScissor(0,0,x,h);wood.forEach(o=>o.material=raw);R.render(sc,cam);R.setScissor(x,0,w-x,h);wood.forEach(o=>o.material=fin);R.render(sc,cam);R.setScissorTest(false)}
+else{wood.forEach(o=>o.material=fin);R.render(sc,cam)}}
+build();all();size();requestAnimationFrame(frame);
+</script></body></html>
