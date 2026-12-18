@@ -2,7 +2,9 @@
 
 Site de demonstração com portfólio de acabamentos Montana e um simulador 3D animado que aplica acabamentos em uma mesa e em uma porta.
 
-> Status: estrutura inicial. A implementação ainda não foi iniciada.
+Status: Implementação Feita
+
+https://montanaquimica.github.io/montana-bancada-acabamento-3d/
 
 ## Funcionalidades do MVP (escopo aprovado)
 
